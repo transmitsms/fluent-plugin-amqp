@@ -125,6 +125,29 @@ class AmqpOutputTest < Test::Unit::TestCase
     d.run
   end
 
+  def test_start_exits_when_broker_is_down
+    d = create_driver
+
+    amqp_conn_mock = mock()
+    Bunny.stubs(:new).returns(amqp_conn_mock)
+    amqp_conn_mock.stubs(:open?).returns(false)
+    amqp_conn_mock.expects(:start).raises(Bunny::TCPConnectionFailedForAllHosts.new)
+
+    error = assert_raise(SystemExit) { d.instance.start }
+    assert_equal 1, error.status
+  end
+
+  def test_start_other_error_does_not_exit
+    d = create_driver
+
+    amqp_conn_mock = mock()
+    Bunny.stubs(:new).returns(amqp_conn_mock)
+    amqp_conn_mock.stubs(:open?).returns(false)
+    amqp_conn_mock.expects(:start).raises(RuntimeError.new("bad config"))
+
+    assert_nothing_raised { d.instance.start }
+  end
+
   def test_exits_when_broker_connection_drops
     d = create_driver
 

@@ -42,6 +42,9 @@ class AmqpOutput < Fluent::BufferedOutput
 
     begin
       get_or_create_exchange
+    rescue Bunny::ConnectionClosedError, Bunny::NetworkFailure, Bunny::TCPConnectionFailed,
+           IOError, Errno::ECONNRESET, Errno::EPIPE
+      exit_for_restart
     rescue => e
       $log.error "AMQP error", error: e.to_s
       $log.warn_backtrace e.backtrace
@@ -75,13 +78,17 @@ class AmqpOutput < Fluent::BufferedOutput
         get_or_create_exchange.publish Yajl.dump(event), puboptions
       rescue Bunny::ConnectionClosedError, Bunny::NetworkFailure, Bunny::TCPConnectionFailed,
              IOError, Errno::ECONNRESET, Errno::EPIPE
-        $log.error "AMQP connection lost, exiting for supervisor restart"
-        exit 1
+        exit_for_restart
       end
     end
   end
 
   private
+
+  def exit_for_restart
+    $log.error "AMQP connection lost, exiting for supervisor restart"
+    exit 1
+  end
 
   def get_or_create_exchange
     @amqp_conn ||= Bunny.new(host: @host, vhost: @vhost, port: @port,
